@@ -1,6 +1,7 @@
 .env
 database.sql
 databasebackup.sql
+credintial.txt
 *.sql
 *.log
 /vendor/

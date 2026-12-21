@@ -14,9 +14,7 @@ $page_title = 'Welcome';
 $layout     = 'public';
 require_once __DIR__ . '/includes/header.php';
 
-$hero_image = 'https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt='
-    . rawurlencode('modern minimal illustration of a diverse office team working on HR dashboards, laptop with charts and employee cards, clean flat vector style, soft indigo violet and cyan color palette, light background, professional corporate software illustration')
-    . '&image_size=landscape_4_3';
+$hero_image = asset_url('media/FrontPage.png');
 ?>
 
 <!-- ================= HERO ================= -->
