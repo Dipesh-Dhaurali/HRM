@@ -30,6 +30,18 @@ define('HR_REGISTRATION_CODE', 'HRMS-HR-2026');
  */
 define('FULL_DAY_HOURS', 8);
 
+/**
+ * Employee Performance Review settings.
+ *
+ * The review window is the latest REVIEW_PERIOD_DAYS calendar days, which is
+ * assumed to hold REVIEW_WORKING_DAYS working days (30 days minus 4 holidays,
+ * i.e. a 6 day working week). A completed "Weekly" task counts as
+ * DTR_WEEKLY_WEIGHT daily task occurrences in the Daily Task Report score.
+ */
+define('REVIEW_PERIOD_DAYS', 30);
+define('REVIEW_WORKING_DAYS', 26);
+define('DTR_WEEKLY_WEIGHT', 6);
+
 /* ---------------- PDO connection ---------------- */
 $dsn = 'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=' . DB_CHARSET;
 

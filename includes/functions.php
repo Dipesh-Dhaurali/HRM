@@ -429,6 +429,110 @@ function attendance_rate(float $present_days, float $half_days, int $working_day
 }
 
 /* =========================================================
+ * Performance review
+ * ======================================================= */
+
+/**
+ * Daily Task Report weight of a task frequency.
+ * A Weekly task is worth DTR_WEEKLY_WEIGHT daily occurrences, a Daily task 1.
+ */
+function dtr_weight(?string $frequency): int
+{
+    return $frequency === 'Weekly' ? DTR_WEEKLY_WEIGHT : 1;
+}
+
+/** Grade label for an overall performance score (0 - 100). */
+function performance_grade(float $score): string
+{
+    if ($score >= 90) {
+        return 'Excellent';
+    }
+    if ($score >= 80) {
+        return 'Very Good';
+    }
+    if ($score >= 70) {
+        return 'Good';
+    }
+    if ($score >= 60) {
+        return 'Average';
+    }
+
+    return 'Needs Improvement';
+}
+
+/** Bootstrap badge colour suffix for a performance grade. */
+function grade_badge(float $score): string
+{
+    if ($score >= 90) {
+        return 'success';
+    }
+    if ($score >= 80) {
+        return 'info';
+    }
+    if ($score >= 70) {
+        return 'primary';
+    }
+    if ($score >= 60) {
+        return 'warning';
+    }
+
+    return 'danger';
+}
+
+/**
+ * Builds the full performance breakdown for one employee.
+ *
+ * Attendance (40%) + Daily Task Report (60%) = overall score (0 - 100).
+ * A single source of truth so the leaderboard and the per-employee detail
+ * always use identical scoring rules.
+ *
+ * @param array $attendance ['present' => int, 'half' => int, 'leave' => int]
+ * @param array $dtr        ['total' => float, 'completed' => float, 'incomplete' => float, 'pending' => float]
+ * @param int   $working_days applicable working days in the review window
+ */
+function performance_score(array $attendance, array $dtr, int $working_days = REVIEW_WORKING_DAYS): array
+{
+    $present = (float) ($attendance['present'] ?? 0);
+    $half    = (float) ($attendance['half'] ?? 0);
+    $leave   = (int) ($attendance['leave'] ?? 0);
+
+    // Approved leave is excluded from the applicable days so it never penalises.
+    $effective = max(1, $working_days - $leave);
+    $attended  = $present + ($half * 0.5);
+
+    $attendance_pct   = min(100.0, round($attended / $effective * 100, 1));
+    $attendance_score = round($attendance_pct * 0.40, 1);
+
+    $total     = (float) ($dtr['total'] ?? 0);
+    $completed = (float) ($dtr['completed'] ?? 0);
+
+    $dtr_pct   = $total > 0 ? min(100.0, round($completed / $total * 100, 1)) : 0.0;
+    $dtr_score = round($dtr_pct * 0.60, 1);
+
+    $overall = round($attendance_score + $dtr_score, 1);
+
+    return [
+        'working_days'     => $working_days,
+        'effective_days'   => $effective,
+        'present_days'     => (int) $present,
+        'half_days'        => (int) $half,
+        'leave_days'       => $leave,
+        'absent_days'      => max(0, (int) round($effective - $attended)),
+        'attendance_pct'   => $attendance_pct,
+        'attendance_score' => $attendance_score,
+        'dtr_total'        => round($total, 1),
+        'dtr_completed'    => round($completed, 1),
+        'dtr_incomplete'   => round((float) ($dtr['incomplete'] ?? 0), 1),
+        'dtr_pending'      => round((float) ($dtr['pending'] ?? 0), 1),
+        'dtr_pct'          => $dtr_pct,
+        'dtr_score'        => $dtr_score,
+        'overall'          => $overall,
+        'grade'            => performance_grade($overall),
+        'grade_badge'      => grade_badge($overall),
+    ];
+}
+
+/* =========================================================
  * Non-destructive schema upgrade
  * ======================================================= */
 

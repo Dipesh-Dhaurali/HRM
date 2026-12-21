@@ -610,6 +610,49 @@ a { text-decoration: none; }
     border-radius: 999px; padding: .1rem .6rem; font-weight: 600;
 }
 
+/* ------------------------------ Performance review --------------------- */
+
+.badge-soft.bg-primary { background: #e0e7ff !important; color: #3730a3 !important; }
+
+.mini-stat {
+    background: #f8fafc; border: 1px solid var(--line); border-radius: 14px;
+    padding: .7rem .5rem; text-align: center; height: 100%;
+}
+.mini-stat .value { font-size: 1.3rem; font-weight: 800; color: var(--ink); line-height: 1.15; letter-spacing: -.01em; }
+.mini-stat .label { font-size: .7rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+
+.score-tag {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--brand-grad-soft); border: 1px solid rgba(79, 70, 229, .18);
+    border-radius: 14px; padding: .7rem 1rem; font-weight: 700; color: #4338ca;
+}
+.score-tag strong { font-size: 1.1rem; }
+
+.rank-card {
+    position: relative; border: 1px solid var(--line); border-radius: var(--card-radius);
+    padding: 1.2rem 1.15rem; background: #fff; height: 100%;
+    box-shadow: var(--shadow-sm); transition: transform .22s ease, box-shadow .22s ease;
+}
+.rank-card:hover { transform: translateY(-4px); box-shadow: var(--shadow); }
+.rank-card.rank-1 {
+    border-color: rgba(79, 70, 229, .5);
+    background: linear-gradient(150deg, #eef2ff, #fff 65%);
+    box-shadow: 0 18px 40px rgba(79, 70, 229, .18);
+}
+.rank-badge {
+    position: absolute; top: -.7rem; left: 1rem;
+    background: var(--brand-grad); color: #fff; font-weight: 800; font-size: .78rem;
+    padding: .22rem .65rem; border-radius: 999px; box-shadow: 0 8px 16px rgba(79, 70, 229, .3);
+}
+.rank-crown { position: absolute; top: -.95rem; right: 1rem; color: #f59e0b; font-size: 1.5rem; }
+.rank-card .min-w-0 { min-width: 0; }
+
+.feedback-row { border: 1px solid var(--line); border-radius: 12px; padding: .6rem .85rem; background: #f8fafc; }
+.feedback-row + .feedback-row { margin-top: .5rem; }
+
+.progress { background: #eef2f7; border-radius: 999px; }
+.progress-bar { border-radius: 999px; transition: width .5s ease; }
+
 /* ------------------------------ Responsive ----------------------------- */
 
 @media (max-width: 991.98px) {
