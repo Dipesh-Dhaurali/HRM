@@ -90,7 +90,10 @@ a { text-decoration: none; }
 
 /* ------------------------------ Navbar (public) ------------------------ */
 
-.public-body { background: #fff; }
+/* Public pages: keep the footer pinned to the very end of the page */
+.public-body { background: #fff; display: flex; flex-direction: column; min-height: 100vh; }
+.public-body > * { flex-shrink: 0; }
+.public-body > .public-footer { margin-top: auto; }
 
 .public-nav {
     background: rgba(255, 255, 255, .82);
@@ -254,7 +257,7 @@ a { text-decoration: none; }
 /* ------------------------------ Public footer -------------------------- */
 
 .public-footer {
-    position: relative; background: linear-gradient(180deg, #0f172a 0%, #131a2e 100%);
+    position: relative; overflow: hidden; background: linear-gradient(180deg, #0f172a 0%, #131a2e 100%);
     color: #cbd5e1; padding: 3.6rem 0 1.8rem; margin-top: 0;
 }
 .public-footer::before {
@@ -282,7 +285,7 @@ a { text-decoration: none; }
 
 .auth-wrap {
     position: relative; overflow: hidden;
-    min-height: calc(100vh - 150px);
+    flex: 1 1 auto;
     display: flex; align-items: center;
     padding: 3.5rem 0 4rem;
     background:
@@ -570,7 +573,7 @@ a { text-decoration: none; }
     .public-nav .navbar-collapse { padding-top: .8rem; }
     .public-nav .nav-link { padding: .6rem .9rem; }
     .public-nav .navbar-nav { margin-bottom: .6rem; }
-    .auth-wrap { min-height: auto; padding: 2.6rem 0 3rem; }
+    .auth-wrap { padding: 2.6rem 0 3rem; }
 }
 
 @media (max-width: 575.98px) {
