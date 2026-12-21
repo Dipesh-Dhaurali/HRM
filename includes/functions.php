@@ -401,13 +401,141 @@ function hours_label($hours): string
 }
 
 /* =========================================================
+ * HR Settings - dynamic configuration
+ *
+ * These helpers read the optional HR Settings records and always fall back to
+ * the built-in defaults, so the application keeps working exactly as before
+ * whenever the settings tables are missing, empty or invalid.
+ * ======================================================= */
+
+/** Built-in leave types, used when no active leave policy is configured. */
+function default_leave_types(): array
+{
+    return ['Sick Leave', 'Casual Leave', 'Annual Leave', 'Other'];
+}
+
+/**
+ * Active leave policies from HR Settings. Returns an empty array (not an
+ * error) when the table is missing or has no active rows.
+ */
+function leave_policies(): array
+{
+    global $pdo;
+
+    try {
+        return $pdo->query('SELECT * FROM leave_policies WHERE is_active = 1 ORDER BY policy_name ASC')->fetchAll();
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/**
+ * Leave types offered to employees / HR, driven by the active leave policies.
+ * Falls back to the built-in list when none are configured.
+ */
+function leave_types(): array
+{
+    $types = [];
+    foreach (leave_policies() as $policy) {
+        $type = trim((string) ($policy['leave_type'] ?? ''));
+        if ($type !== '') {
+            $types[$type] = true;
+        }
+    }
+
+    return $types ? array_keys($types) : default_leave_types();
+}
+
+/**
+ * Leave types offered inside the HR policy modal. Always includes the built-in
+ * list so HR can still create a policy for any base type, plus any custom
+ * types already in use.
+ */
+function leave_type_options(): array
+{
+    return array_values(array_unique(array_merge(default_leave_types(), leave_types())));
+}
+
+/**
+ * Current work schedule. Falls back to Monday - Friday, 09:00 - 17:00 when no
+ * schedule is configured.
+ */
+function work_schedule(): array
+{
+    global $pdo;
+
+    try {
+        $row = $pdo->query('SELECT * FROM work_schedule WHERE id = 1')->fetch() ?: [];
+    } catch (Throwable $e) {
+        $row = [];
+    }
+
+    $days = array_values(array_filter(
+        array_map('intval', explode(',', (string) ($row['working_days'] ?? ''))),
+        static fn(int $d): bool => $d >= 1 && $d <= 7
+    ));
+    if (!$days) {
+        $days = [1, 2, 3, 4, 5];
+    }
+
+    $open  = (string) ($row['office_open_time'] ?? '');
+    $close = (string) ($row['office_close_time'] ?? '');
+
+    return [
+        'days'  => $days,
+        'open'  => $open !== '' ? $open : '09:00:00',
+        'close' => $close !== '' ? $close : '17:00:00',
+    ];
+}
+
+/**
+ * Holiday dates (Y-m-d) within a date range. Returns an empty array when the
+ * holidays table is missing or has no matching rows.
+ */
+function holiday_dates(string $start, string $end): array
+{
+    global $pdo;
+
+    try {
+        $stmt = $pdo->prepare('SELECT holiday_date FROM holidays WHERE holiday_date BETWEEN :s AND :e');
+        $stmt->execute([':s' => $start, ':e' => $end]);
+
+        return array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/**
+ * Expected hours for a full working day, derived from the office open/close
+ * times. Falls back to the FULL_DAY_HOURS constant when unavailable.
+ */
+function full_day_hours(): float
+{
+    $schedule = work_schedule();
+    $open     = strtotime('1970-01-01 ' . $schedule['open']);
+    $close    = strtotime('1970-01-01 ' . $schedule['close']);
+
+    if ($open !== false && $close !== false && $close > $open) {
+        $hours = ($close - $open) / 3600;
+        if ($hours > 0) {
+            return round($hours, 2);
+        }
+    }
+
+    return (float) FULL_DAY_HOURS;
+}
+
+/* =========================================================
  * Attendance analytics
  * ======================================================= */
 
 /**
- * Counts the working days (Monday - Friday) between two dates, inclusive.
- * Used as the denominator of the attendance rate so weekends do not unfairly
- * lower an employee's figure.
+ * Counts the working days between two dates (inclusive), using the HR Settings
+ * work schedule and skipping configured holidays. Falls back to Monday - Friday
+ * with no holidays when no schedule is configured, matching the original
+ * behaviour. Used as the denominator of the attendance rate so weekends and
+ * holidays do not unfairly lower an employee's figure.
  */
 function working_days(string $start, string $end): int
 {
@@ -418,9 +546,13 @@ function working_days(string $start, string $end): int
         return 0;
     }
 
+    $schedule = work_schedule();
+    $holidays = holiday_dates(date('Y-m-d', $cursor), date('Y-m-d', $last));
+
     $days = 0;
     while ($cursor <= $last) {
-        if ((int) date('N', $cursor) <= 5) { // 1 = Monday ... 7 = Sunday
+        if (in_array((int) date('N', $cursor), $schedule['days'], true)
+            && !in_array(date('Y-m-d', $cursor), $holidays, true)) {
             $days++;
         }
         $cursor = strtotime('+1 day', $cursor);
@@ -704,6 +836,25 @@ function ensure_schema(): void
                 KEY `idx_holiday_date` (`holiday_date`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
         );
+
+        // Seed the single-row defaults only when empty, so the application keeps
+        // its original behaviour until HR customises the settings.
+        if ((int) $pdo->query('SELECT COUNT(*) FROM work_schedule')->fetchColumn() === 0) {
+            $pdo->exec(
+                "INSERT INTO `work_schedule` (`id`, `working_days`, `office_open_time`, `office_close_time`)
+                 VALUES (1, '1,2,3,4,5', '09:00:00', '17:00:00')"
+            );
+        }
+
+        if ((int) $pdo->query('SELECT COUNT(*) FROM leave_policies')->fetchColumn() === 0) {
+            $pdo->exec(
+                "INSERT INTO `leave_policies` (`policy_name`, `leave_type`, `total_days`, `description`, `is_paid`, `carry_forward`, `is_active`) VALUES
+                    ('Sick Leave Policy',   'Sick Leave',   12, 'Paid sick leave for medical reasons.', 1, 0, 1),
+                    ('Casual Leave Policy', 'Casual Leave', 10, 'Paid casual leave for personal matters.', 1, 0, 1),
+                    ('Annual Leave Policy', 'Annual Leave', 18, 'Paid annual leave.', 1, 1, 1),
+                    ('Other Leave Policy',  'Other',         0, 'Miscellaneous leave.', 0, 0, 1)"
+            );
+        }
     } catch (PDOException $e) {
         // Keep the application working with the existing schema.
     }

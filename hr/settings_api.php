@@ -240,7 +240,7 @@ try {
 
         /* ------------------------ Leave policies ----------------------- */
         case 'leave.save': {
-            $types = ['Sick Leave', 'Casual Leave', 'Annual Leave', 'Other'];
+            $types = leave_type_options();
 
             $id     = (int) post('id');
             $policy = trim(post('policy_name'));

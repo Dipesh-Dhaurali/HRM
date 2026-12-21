@@ -168,7 +168,7 @@ require_once __DIR__ . '/../includes/header.php';
                             <li><span>Department</span><span><?= e($user['department'] ?: '--') ?></span></li>
                             <li><span>Email</span><span><?= e($user['email']) ?></span></li>
                             <li><span>Phone</span><span><?= e($user['phone'] ?: '--') ?></span></li>
-                            <li><span>Full day threshold</span><span><?= (int) FULL_DAY_HOURS ?> hrs</span></li>
+                            <li><span>Full day threshold</span><span><?= e(rtrim(rtrim(number_format(full_day_hours(), 2), '0'), '.')) ?> hrs</span></li>
                         </ul>
                     </div>
                 </div>

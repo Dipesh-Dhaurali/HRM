@@ -6,7 +6,7 @@
 > project overview, the full technology stack, the database design, the total number of
 > project users, and an in-depth walk-through of **every employee feature** and **every HR
 > feature**, including the exact performance-review formulas, the Select2 employee search,
-> and the top-3 leaderboard logic.
+> the top-3 leaderboard logic, and the database-driven **HR Settings** module.
 
 ---
 
@@ -20,7 +20,7 @@
 6. [Roles, Authentication & Security](#6-roles-authentication--security)
 7. [Public / Landing Pages](#7-public--landing-pages)
 8. [Employee Features (In Depth)](#8-employee-features-in-depth)
-9. [HR Features (In Depth)](#9-hr-features-in-depth)
+9. [HR Features (In Depth)](#9-hr-features-in-depth) — *incl. the HR Settings module (9.6) and its dynamic wiring (9.7)*
 10. [The Performance Review Engine (Deep Dive)](#10-the-performance-review-engine-deep-dive)
 11. [Shared Components & Design System](#11-shared-components--design-system)
 12. [Security Features Summary](#12-security-features-summary)
@@ -34,8 +34,10 @@
 built for small teams and, in its current form, designed as a complete **academic / real-world
 practice project**. It centralises the two daily operations that most small HR departments
 struggle with — **attendance tracking** and **leave management** — and adds a modern
-**Daily Task Report (DTR)** module plus a data-driven **Employee Performance Review** engine
-that automatically scores every employee.
+**Daily Task Report (DTR)** module, a data-driven **Employee Performance Review** engine
+that automatically scores every employee, and a database-driven **HR Settings** module that
+lets HR configure the company profile, leave policies, working schedule, holidays and more
+without touching any code.
 
 The application is intentionally built with **native PHP 8 and MySQL**, **without any PHP
 framework** (no Laravel, no Symfony, no MVC router). Every page is a plain `.php` file that
@@ -49,8 +51,10 @@ prepared statements, and responsive UI design.
 The system has **two completely separate experiences** behind a single shared codebase:
 
 - **HR / Admin experience** — an overview of the whole organisation, company-wide attendance
-  and leave review, task (DTR) creation and assignment, and the employee performance review
-  dashboard with a top-3 leaderboard.
+  and leave review, task (DTR) creation and assignment, the employee performance review
+  dashboard with a top-3 leaderboard, and an **HR Settings** module (company profile, leave
+  policies, company policies, departments & designations, working schedule, holidays) with
+  full AJAX/CRUD control.
 - **Employee experience** — a personal dashboard, one-click check-in / check-out, leave
   application submission, and a personal task list where each assigned task can be marked
   completed or incomplete.
@@ -93,6 +97,7 @@ that powers both the leaderboard and the individual performance breakdown).
 | jQuery | **jQuery** | 3.7.1 | CDN, loaded per page (required by Select2). |
 | Custom CSS | **`assets/css/style.css`** | — | One shared stylesheet loaded by the header on every page. |
 | Custom JS | **`assets/js/script.js`** | — | Pure vanilla JavaScript (no dependency), loaded by the footer on every page. |
+| Custom JS (HR Settings) | **`assets/js/settings.js`** | — | Page-scoped vanilla JS for the HR Settings AJAX CRUD (modals, `fetch`, delete confirms); loaded **only** by `hr/settings.php`. |
 
 ### 2.3 Design philosophy of the stack
 
@@ -120,11 +125,12 @@ HRM/
 │   └── database.php              → DB credentials, app constants, PDO connection
 │
 ├── includes/
-│   ├── functions.php             → Global helpers: auth, CSRF, flash, formatting, scoring, schema upgrade
+│   ├── functions.php             → Global helpers: auth, CSRF, flash, formatting, scoring, settings lookups, schema upgrade
 │   ├── header.php                → Shared <head> + opens the layout (app shell or public)
 │   ├── footer.php                → Closes the layout + loads Bootstrap JS / Chart.js / script.js
 │   ├── sidebar.php               → Role-based dashboard sidebar (HR menu vs Employee menu)
-│   └── navbar.php                → Top bar (dashboard mode) or public marketing navbar (public mode)
+│   ├── navbar.php                → Top bar (dashboard mode) or public marketing navbar (public mode)
+│   └── settings_render.php       → Shared HTML fragments for the HR Settings module (used by both the page and the AJAX API)
 │
 ├── auth/
 │   ├── login_hr.php              → HR login
@@ -138,7 +144,9 @@ HRM/
 │   ├── attendance.php            → All attendance records (read-only, filterable)
 │   ├── leaves.php                → Approve / reject leave applications
 │   ├── tasks.php                 → Daily Task Report (create/assign/edit/delete tasks)
-│   └── review.php                → Employee Performance Review dashboard + top-3 leaderboard
+│   ├── review.php                → Employee Performance Review dashboard + top-3 leaderboard
+│   ├── settings.php              → HR Settings tabbed UI (company, policies, org, schedule, holidays)
+│   └── settings_api.php          → HR Settings JSON AJAX endpoint (all CRUD actions)
 │
 ├── employee/
 │   ├── dashboard.php             → Personal overview + attendance performance
@@ -148,7 +156,11 @@ HRM/
 │
 ├── assets/
 │   ├── css/style.css             → The single custom design-system stylesheet
-│   └── js/script.js              → Sidebar, alerts, table filter, confirm, clock, charts
+│   ├── js/script.js              → Sidebar, alerts, table filter, confirm, clock, charts
+│   └── js/settings.js            → HR Settings AJAX CRUD (modals, fetch, delete confirm)
+│
+├── uploads/
+│   └── company/                  → Uploaded company logo (writable; contents git-ignored, `.gitkeep` kept)
 │
 └── media/
     ├── FrontPage.png             → Landing page hero illustration
@@ -168,7 +180,10 @@ upgrade path in `functions.php` (`ensure_schema()`) that adds any missing tables
 **existing** installation using `CREATE TABLE IF NOT EXISTS` and nullable-column additions,
 so old data is never lost.
 
-The database has **five tables**:
+The database has **twelve tables** — five core business tables (`users`, `attendance`,
+`leave_applications`, `tasks`, `task_assignments`) plus **seven database-driven HR Settings
+configuration tables** (`company_profile`, `leave_policies`, `company_policies`,
+`departments`, `designations`, `work_schedule`, `holidays`).
 
 ### 4.1 `users` — both HR and Employee accounts
 
@@ -248,7 +263,94 @@ employees live in the same table.
 **Constraints:** `UNIQUE (task_id, employee_id)` — a task can only be assigned once to a given
 employee. Indexes: `idx_ta_employee`, `idx_ta_status`.
 
-### 4.6 Entity relationships (ER summary)
+### 4.6 `company_profile` — the company record (single row)
+
+Stores the organisation's profile. It is a **single-row table** (always `id = 1`) — the HR
+Settings module performs an **upsert** on `id = 1`, so saving the profile updates the existing
+row instead of creating duplicates.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | INT UNSIGNED, PK, AUTO_INCREMENT | Always `1`. |
+| `company_name` | VARCHAR(150), default `''` | Company name. |
+| `logo_path` | VARCHAR(255), NULL | Relative path of the uploaded logo (e.g. `uploads/company/logo_xxx.png`). |
+| `address` | VARCHAR(255), NULL | Postal address. |
+| `contact_number` | VARCHAR(30), NULL | Contact number. |
+| `email` | VARCHAR(150), NULL | Contact email (validated with `filter_var`). |
+| `website` | VARCHAR(150), NULL | Optional website. |
+| `updated_at` | TIMESTAMP, default `CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP` | |
+
+### 4.7 `leave_policies` — leave policy definitions (HR Settings)
+
+Defines the leave types and their allowances. This table now **drives the leave-type lists**
+used by the employee leave form and the HR leave filter (see section 9.7).
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | INT UNSIGNED, PK, AUTO_INCREMENT | |
+| `policy_name` | VARCHAR(120), **UNIQUE** | `uniq_leave_policy_name` — duplicate names are rejected. |
+| `leave_type` | VARCHAR(50) | The leave type this policy applies to (e.g. `Sick Leave`). |
+| `total_days` | INT, default `0` | Total allowed leave days. |
+| `description` | TEXT, NULL | Free-text explanation. |
+| `is_paid` | TINYINT(1), default `1` | Paid / unpaid flag. |
+| `carry_forward` | TINYINT(1), default `0` | Whether unused days carry forward. |
+| `is_active` | TINYINT(1), default `1` | Only active policies are offered to users. |
+| `created_by` | INT UNSIGNED, NULL, FK → `users.id` | `ON DELETE SET NULL`. |
+| `created_at` / `updated_at` | TIMESTAMP | |
+
+### 4.8 `company_policies` — company policy documents (HR Settings)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | INT UNSIGNED, PK, AUTO_INCREMENT | |
+| `title` | VARCHAR(150) | Policy title. |
+| `category` | VARCHAR(80), NULL | e.g. `General`, `Attendance`, `Leave`, `Code of Conduct`. |
+| `content` | TEXT, NULL | The policy body / content. |
+| `effective_date` | DATE, NULL | When the policy takes effect. |
+| `is_active` | TINYINT(1), default `1` | Active / inactive. |
+| `created_by` | INT UNSIGNED, NULL, FK → `users.id` | `ON DELETE SET NULL`. |
+| `created_at` / `updated_at` | TIMESTAMP | |
+
+### 4.9 `departments` — department list (HR Settings)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | INT UNSIGNED, PK, AUTO_INCREMENT | |
+| `name` | VARCHAR(100), **UNIQUE** | `uniq_department_name`. |
+| `created_at` | TIMESTAMP, default `CURRENT_TIMESTAMP` | |
+
+### 4.10 `designations` — designation / job-title list (HR Settings)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | INT UNSIGNED, PK, AUTO_INCREMENT | |
+| `name` | VARCHAR(100), **UNIQUE** | `uniq_designation_name`. |
+| `created_at` | TIMESTAMP, default `CURRENT_TIMESTAMP` | |
+
+### 4.11 `work_schedule` — working days & office hours (single row)
+
+Another **single-row table** (`id = 1`). It now **drives the working-day count** used by the
+attendance rate and the dashboards (see section 9.7).
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | INT UNSIGNED, PK, AUTO_INCREMENT | Always `1`. |
+| `working_days` | VARCHAR(30), default `'1,2,3,4,5'` | CSV of ISO-8601 weekday numbers (`1` = Monday … `7` = Sunday). |
+| `office_open_time` | TIME, default `'09:00:00'` | Office opens. |
+| `office_close_time` | TIME, default `'17:00:00'` | Office closes (also used to derive the full-day hours). |
+| `updated_at` | TIMESTAMP, default `CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP` | |
+
+### 4.12 `holidays` — holiday calendar (HR Settings)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | INT UNSIGNED, PK, AUTO_INCREMENT | |
+| `holiday_date` | DATE, **indexed** (`idx_holiday_date`) | The holiday. |
+| `title` | VARCHAR(150) | Holiday name. |
+| `description` | TEXT, NULL | Optional description. |
+| `created_at` | TIMESTAMP, default `CURRENT_TIMESTAMP` | |
+
+### 4.13 Entity relationships (ER summary)
 
 ```
 users (1) ───< attendance (N)            users.role = 'hr' | 'employee'
@@ -256,10 +358,21 @@ users (1) ───< leave_applications (N)    leave.reviewed_by → users.id (t
 users (1) ───< tasks (N)                 tasks.created_by  → users.id (the HR creator)
 users (1) ───< task_assignments (N)
 tasks (1) ───< task_assignments (N)      UNIQUE(task_id, employee_id)
+
+users (1) ───< leave_policies (N)        leave_policies.created_by → users.id (SET NULL)
+users (1) ───< company_policies (N)      company_policies.created_by → users.id (SET NULL)
+
+company_profile  (single row, id = 1)    standalone configuration
+work_schedule    (single row, id = 1)    standalone configuration
+departments      (name UNIQUE)           standalone configuration
+designations     (name UNIQUE)           standalone configuration
+holidays         (holiday_date indexed)  standalone configuration
 ```
 
-All foreign keys use `ON DELETE CASCADE` (except `tasks.created_by`, which uses
-`ON DELETE SET NULL` so deleting an HR user does not delete their tasks).
+All foreign keys use `ON DELETE CASCADE` (except `tasks.created_by`, `leave_policies.created_by`
+and `company_policies.created_by`, which use `ON DELETE SET NULL` so deleting an HR user does
+not delete their records). The seven HR Settings tables are otherwise **standalone** — they have
+no foreign keys to the business tables, keeping the settings module self-contained.
 
 ---
 
@@ -293,6 +406,10 @@ to self-register. The **total number of accounts created by the demo seed is 6**
 - **2 tasks** — one `Daily` ("Submit daily progress report") and one `Weekly` ("Prepare weekly
   sync notes"), created by `HR-0001`.
 - **5 task assignments** — a mix of `Completed` / `Incomplete` (with feedback) / `Pending`.
+- **HR Settings demo data** — 1 `company_profile` row (`HRMS Pvt. Ltd.`), **4 leave policies**
+  (Sick 12d, Casual 10d, Annual 18d with carry-forward, Other 0d unpaid), 2 company policies
+  (Code of Conduct, Attendance Policy), 8 departments, 5 designations, 1 `work_schedule`
+  (Mon–Fri, 09:00–17:00) and 1 holiday (Company Foundation Day).
 
 > Note: the demo count (6) is the *seed* count. Because the application supports open
 > employee self-registration and code-protected HR registration, the real number of users
@@ -449,7 +566,8 @@ The first screen an employee sees after logging in.
    working-hours values for today; and a button linking to the check-in page.
 3. **Stat cards** — *My attendance records* and *My leave applications* (with a "pending" badge).
 4. **Info list** — Employee ID, Department, Email, Phone, and the Full-day threshold
-   (from `FULL_DAY_HOURS`).
+   (derived from the work schedule's office hours via `full_day_hours()`, falling back to
+   `FULL_DAY_HOURS`).
 5. **Recent attendance table** — Date, In, Out, Hours, Status (colour-coded badges).
 6. **Recent leave applications table** — Type, Start, End, Status badges.
 7. **My attendance performance** — this month at a glance: attendance rate %, present days,
@@ -458,7 +576,9 @@ The first screen an employee sees after logging in.
    - **Line** (`#empHoursLine`) — daily working hours over the last 14 days.
 
 The month's attendance rate is computed with the shared `attendance_rate($present, $half, $working_days)`
-helper, where `working_days` counts Monday–Friday in the month via `working_days($start, $end)`.
+helper, where `working_days` counts the configured working days in the month via
+`working_days($start, $end)` — driven by the HR Settings work schedule and skipping configured
+holidays (falling back to Monday–Friday when no schedule is set).
 
 ### 8.2 `employee/attendance.php` — Check-in / check-out + history
 
@@ -482,7 +602,9 @@ The core daily-use page. Two buttons, one row of data per day.
 - If there is no check-in → warning "You must check in before you can check out."
 - If already checked out → warning showing the earlier check-out time.
 - Otherwise it computes `total_hours = calculate_hours(check_in, check_out, date)` and sets
-  the status to **`Present`** if `total_hours >= FULL_DAY_HOURS` (8), otherwise **`Half Day`**.
+  the status to **`Present`** if `total_hours >= full_day_hours()` (the full-day threshold,
+  derived from the work schedule's office hours — falling back to `FULL_DAY_HOURS` = 8),
+  otherwise **`Half Day`**.
   The `UPDATE` is guarded by `... AND check_out IS NULL` to prevent double-processing.
 
 **What it shows:**
@@ -499,10 +621,11 @@ The core daily-use page. Two buttons, one row of data per day.
 ### 8.3 `employee/leaves.php` — Apply for leave + track status
 
 **Apply form (left column):**
-- Fields: **Leave type** (Sick Leave / Casual Leave / Annual Leave / Other — defaults to the
-  first), **Start date**, **End date**, and **Reason**.
+- Fields: **Leave type** (the active leave types from HR Settings — `leave_types()` — falling
+  back to Sick Leave / Casual Leave / Annual Leave / Other), **Start date**, **End date**, and
+  **Reason**.
 - Validation rules:
-  - Leave type must be one of the four allowed values.
+  - Leave type must be one of the currently configured leave types.
   - Start and end dates must be valid `YYYY-MM-DD` dates.
   - End date cannot be earlier than the start date.
   - Reason must be at least **5 characters**.
@@ -549,8 +672,10 @@ The feedback an employee enters here flows directly into the HR **Performance Re
 
 HR pages all call `require_role('hr')` and use the dashboard shell. The HR sidebar menu is:
 
-**Dashboard · Attendance · Leave Applications · Daily Tasks · Performance Review** — plus the
-same footer block with the HR user's avatar, name/ID, and logout.
+**Dashboard · Attendance · Leave Applications · Daily Tasks · Performance Review · HR Settings**
+— plus the same footer block with the HR user's avatar, name/ID, and logout. (The *HR Settings*
+item sits directly below *Performance Review* and is **HR-only** — it never appears in the
+employee menu.)
 
 ### 9.1 `hr/dashboard.php` — Organisation overview + attendance performance
 
@@ -566,7 +691,8 @@ The HR home screen, giving a company-wide snapshot.
 - A **month picker** (`<input type="month">`, submitted via `?month=YYYY-MM`, defaulting to the
   current month).
 - Computes the number of **working days** in that month with `working_days($month_start, $month_end)`
-  (Monday–Friday count).
+  — driven by the HR Settings work schedule and skipping configured holidays (Monday–Friday
+  when no schedule is set).
 - Per-employee attendance for the month (present days and half days), from which it derives
   days attended (`present + half × 0.5`) and days absent (`working_days − attended`).
 - **Average attendance rate** for the organisation (`attendance_rate`).
@@ -675,6 +801,90 @@ computes scores for every employee and renders:
 - A highlighted **Select2 employee search** at the top.
 - The auto-computed **top-3 performer leaderboard**.
 - (After a search) a full AJAX-loaded **performance breakdown** for the selected employee.
+
+### 9.6 `hr/settings.php` — HR Settings (tabbed, AJAX CRUD)
+
+The **HR Settings** module is the organisation's configuration centre. It is built from four
+files:
+
+| File | Role |
+|---|---|
+| `hr/settings.php` | The tabbed UI page (loads all current data, renders every tab and modal). |
+| `hr/settings_api.php` | A **single JSON endpoint** (`Content-Type: application/json`) that handles every create / update / delete, routed by `?action=entity.op`. |
+| `includes/settings_render.php` | Shared HTML fragments so the **initial server render** and the **AJAX response** produce identical markup. |
+| `assets/js/settings.js` | Vanilla JS: modal population, `fetch` submits, inline errors, toasts, delete confirms. |
+
+**Access control:** the page calls `require_role('hr')`, and the API endpoint independently
+re-checks `$user['role'] === 'hr'` (returning HTTP 403 otherwise), so settings can never be
+read or written by an employee.
+
+**Layout — six `nav-pills` tabs:**
+
+| Tab | Entity | Operations (AJAX actions) |
+|---|---|---|
+| **Company** | `company_profile` | `company.get`, `company.save` (upsert on id = 1), `company.removeLogo` |
+| **Leave Policies** | `leave_policies` | `leave.save`, `leave.delete` |
+| **Company Policies** | `company_policies` | `policy.save`, `policy.delete` |
+| **Departments & Designations** | `departments`, `designations` | `department.save` / `department.delete`, `designation.save` / `designation.delete` |
+| **Working Schedule** | `work_schedule` | `schedule.get`, `schedule.save` |
+| **Holidays** | `holidays` | `holiday.save`, `holiday.delete` |
+
+**Interaction pattern (identical to `hr/review.php`):** every Add / Edit / View / Delete is done
+**without a page reload**:
+
+- Each form has `class="settings-form" data-endpoint="entity.op"`; `settings.js` intercepts the
+  submit, posts it (with the CSRF token) via `fetch()` to `hr/settings_api.php`, and on success
+  swaps the affected list/card with the `html` returned by the API.
+- **Bootstrap modals** are used for Add/Edit (and a read-only View for company policies). The
+  modal's `show.bs.modal` handler resets the form and pre-fills it from the row's `data-record`
+  JSON; the shared `#nameModal` is reused for both departments and designations, switching its
+  endpoint and title.
+- **Validation** runs server-side in the API (required fields, email via `filter_var`, date
+  format `^\d{4}-\d{2}-\d{2}$`, `total_days` 0–365, at least one working day, open time < close
+  time, length caps) and errors are shown inline inside the modal. Duplicate names are caught via
+  the MySQL unique-violation code (`1062`) and reported as a friendly "already exists" message.
+- **Deletes** show a `confirm()` dialog first; the UI then posts just the row id.
+- **Success/error feedback** is shown as a fixed-position toast (`#settingsToast`).
+
+**Company logo upload:** the company modal is `multipart/form-data`. On upload the API validates
+the file with `getimagesize()` (real image), an `IMAGETYPE_*` extension whitelist and a size cap,
+stores it under `uploads/company/` with a random filename, and deletes the previous logo when
+replaced. `upload_url()` resolves the stored path to a public URL (or `null`, so the view falls
+back to a placeholder).
+
+### 9.7 Dynamic configuration — how HR Settings drive the rest of the app
+
+The seven settings tables are **database-driven** and wired into the live application so HR has
+full control **without touching code**. The guiding rule is **"settings-first, code-default
+fallback"**: every lookup tries the database, and if the row/table is missing, empty or invalid it
+silently returns the **original hardcoded default**. If HR never opens the Settings page, the
+application behaves exactly as before.
+
+All of this lives in a small set of **safe helpers** in `includes/functions.php`, each wrapped in
+`try/catch`:
+
+| Helper | Reads | Fallback (original behaviour) |
+|---|---|---|
+| `leave_policies()` | active `leave_policies` rows | `[]` |
+| `leave_types()` | distinct `leave_type` from active policies | `Sick / Casual / Annual / Other` |
+| `leave_type_options()` | default types + configured types | the default four |
+| `work_schedule()` | `work_schedule` (id = 1) | Mon–Fri, 09:00–17:00 |
+| `holiday_dates($start, $end)` | `holidays` in range | `[]` |
+| `full_day_hours()` | derived from schedule open/close | `FULL_DAY_HOURS` (8) |
+| `working_days($start, $end)` | schedule days **minus** holidays | Mon–Fri, no holidays |
+
+**Where the settings take effect:**
+
+| Setting | Consumed by |
+|---|---|
+| **Leave policies** | `employee/leaves.php` (leave-type dropdown + validation), `hr/leaves.php` (filter dropdown), `hr/settings.php` (policy modal options), `hr/settings_api.php` (validation). |
+| **Working schedule** | `working_days()` → `attendance_rate()` → both dashboards (`hr/dashboard.php`, `employee/dashboard.php`); `full_day_hours()` → `employee/attendance.php` (Present/Half Day threshold) and `employee/dashboard.php`. (The **Performance Review** still uses its own fixed `REVIEW_WORKING_DAYS` constant, so it is unaffected.) |
+| **Holidays** | `working_days()` skips them, so holidays never count against an employee's attendance rate. |
+
+**Self-healing schema:** `ensure_schema()` creates the seven tables with `CREATE TABLE IF NOT
+EXISTS` and, **only when a table is empty**, seeds the defaults (a `work_schedule` row of
+Mon–Fri / 09:00 / 17:00 and the four default leave policies). This means a fresh install and an
+auto-upgrade both start from the original behaviour, and HR then customises from the UI.
 
 ---
 
@@ -982,7 +1192,7 @@ leaderboard back.
 ### 11.3 `includes/sidebar.php`
 
 - Builds the menu from the logged-in user's **role**:
-  - **HR:** Dashboard, Attendance, Leave Applications, Daily Tasks, Performance Review.
+  - **HR:** Dashboard, Attendance, Leave Applications, Daily Tasks, Performance Review, HR Settings.
   - **Employee:** Dashboard, My Attendance, My Leaves, My Tasks.
 - Highlights the **active** link (by comparing the current script basename).
 - Shows the brand block (with "HR / Admin panel" or "Employee panel"), a user card
@@ -1005,7 +1215,9 @@ including (among many others): `.app-shell`, `.app-sidebar`, `.sidebar-link`, `.
 `.info-list`, `.filter-bar`, `.table-wrap`, `.table-empty`, `.empty-state`, `.btn-brand` /
 `.btn-outline-brand`, `.hero` / `.hero-stats` / `.float-card`, `.feature-card`, `.role-card`,
 `.step-card`, `.cta-band`, `.mini-stat`, `.score-tag`, `.rank-card` (+ `.rank-1`, `.rank-badge`,
-`.rank-crown`), `.feedback-row`, and `.progress` / `.progress-bar` styling.
+`.rank-crown`), `.feedback-row`, and `.progress` / `.progress-bar` styling. The HR Settings module
+adds `.min-w-0`, `.settings-tabs` (pill navigation with an active gradient), `.company-logo` /
+`.company-logo-img` / `.company-logo-ph`, and `.settings-toast` (fixed-position toast).
 
 ### 11.6 `assets/js/script.js`
 
@@ -1020,6 +1232,9 @@ Pure vanilla JavaScript, initialised on `DOMContentLoaded`:
 | `initConfirmForms()` | Adds a `confirm()` prompt to `form[data-confirm]` (e.g. deleting a task). |
 | `initClock()` | Live clock for `[data-clock]` elements (updates every second). |
 | `initCharts()` | Renders every chart declared in `window.HRMS_CHARTS` (`{ id, config }`). |
+
+> The **HR Settings** page loads its own page-scoped script, `assets/js/settings.js`, which is
+> self-contained (an IIFE reading `window.HRMS_SETTINGS`) and does not touch `script.js`.
 
 ### 11.7 Charts inventory
 
@@ -1050,6 +1265,8 @@ Pure vanilla JavaScript, initialised on `DOMContentLoaded`:
 | Data isolation | Employee queries are always scoped by `employee_id = $user['id']`; HR attendance is read-only. |
 | Safe deletes | Bulk deletes/cascades rely on foreign-key `ON DELETE CASCADE`; UI requires `data-confirm`. |
 | Non-destructive upgrade | `ensure_schema()` only ever *adds* missing tables/columns. |
+| HR Settings AJAX endpoint | `hr/settings_api.php` re-checks `role === 'hr'` (HTTP 403) and verifies the CSRF token on every POST (HTTP 419), exactly like a normal form. |
+| File upload safety | The company logo is validated with `getimagesize()` (real image), an `IMAGETYPE_*` extension whitelist and a size cap; stored under `uploads/company/` with a random filename; the previous file is deleted on replace; deletes are path-guarded. |
 
 ---
 
@@ -1060,14 +1277,17 @@ Pure vanilla JavaScript, initialised on `DOMContentLoaded`:
    ```
    mysql -u root -p < database.sql
    ```
-   This creates `hrms_db`, all five tables, and the demo data (6 users).
+   This creates `hrms_db`, all twelve tables, and the demo data (6 users plus the HR Settings
+   defaults).
 3. **Check the credentials** in `config/database.php` — the defaults are
    `host 127.0.0.1`, user `root`, empty password (typical for XAMPP/WAMP).
-4. **Open the project** in a browser:
+4. **Make the uploads folder writable** — `uploads/company/` must be writable by the web server
+   so the company logo can be uploaded from *HR Settings*.
+5. **Open the project** in a browser:
    ```
    http://localhost/HRM/index.php
    ```
-5. **Log in with a demo account** (password `password123` for all):
+6. **Log in with a demo account** (password `password123` for all):
    - HR: `hr@hrms.test` (HR-0001)
    - Employee: e.g. `ramesh.thapa@hrms.test` (EMP-0001)
 
@@ -1084,6 +1304,8 @@ Pure vanilla JavaScript, initialised on `DOMContentLoaded`:
 | `REVIEW_PERIOD_DAYS` | `30` | Performance review window length (days). |
 | `REVIEW_WORKING_DAYS` | `26` | Assumed working days within the review window. |
 | `DTR_WEEKLY_WEIGHT` | `6` | Daily units a completed Weekly task contributes to the DTR score. |
+| `COMPANY_UPLOAD_DIR` | `uploads/company` | Directory where the company logo is stored (must be writable). |
+| `UPLOAD_MAX_LOGO_KB` | `2048` | Maximum company-logo upload size in kilobytes (2 MB). |
 
 ---
 

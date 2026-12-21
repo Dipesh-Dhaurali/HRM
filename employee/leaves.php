@@ -7,7 +7,7 @@ require_once __DIR__ . '/../includes/functions.php';
 
 $user = require_role('employee');
 
-$leave_types = ['Sick Leave', 'Casual Leave', 'Annual Leave', 'Other'];
+$leave_types = leave_types();
 
 $errors = [];
 $form   = [

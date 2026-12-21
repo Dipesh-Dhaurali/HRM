@@ -291,7 +291,8 @@ INSERT INTO `company_profile` (`id`, `company_name`, `address`, `contact_number`
 INSERT INTO `leave_policies` (`policy_name`, `leave_type`, `total_days`, `description`, `is_paid`, `carry_forward`, `is_active`, `created_by`) VALUES
 ('Sick Leave Policy',   'Sick Leave',   12, 'Paid sick leave for medical reasons, applied with a doctor note where possible.', 1, 0, 1, 1),
 ('Casual Leave Policy', 'Casual Leave', 10, 'Paid casual leave for personal matters.', 1, 0, 1, 1),
-('Annual Leave Policy', 'Annual Leave', 18, 'Paid annual leave that can be carried forward to the next year.', 1, 1, 1, 1);
+('Annual Leave Policy', 'Annual Leave', 18, 'Paid annual leave that can be carried forward to the next year.', 1, 1, 1, 1),
+('Other Leave Policy',  'Other',         0, 'Miscellaneous unpaid leave for anything not covered above.', 0, 0, 1, 1);
 
 INSERT INTO `company_policies` (`title`, `category`, `content`, `effective_date`, `is_active`, `created_by`) VALUES
 ('Code of Conduct', 'General', 'All employees are expected to behave professionally and treat colleagues with respect.', CURDATE(), 1, 1),

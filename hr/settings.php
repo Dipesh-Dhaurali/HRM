@@ -34,7 +34,7 @@ $openTime  = $schedule ? substr((string) $schedule['office_open_time'], 0, 5) : 
 $closeTime = $schedule ? substr((string) $schedule['office_close_time'], 0, 5) : '17:00';
 
 $weekdays = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday'];
-$leaveTypes = ['Sick Leave', 'Casual Leave', 'Annual Leave', 'Other'];
+$leaveTypes = leave_type_options();
 $policyCategories = ['General', 'Attendance', 'Leave', 'Code of Conduct', 'Safety', 'IT & Security', 'Finance'];
 
 $page_title = 'HR Settings';

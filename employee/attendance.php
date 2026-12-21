@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $check_out   = date('H:i:s');
             $total_hours = calculate_hours($existing['check_in'], $check_out, $today);
-            $status      = $total_hours >= FULL_DAY_HOURS ? 'Present' : 'Half Day';
+            $status      = $total_hours >= full_day_hours() ? 'Present' : 'Half Day';
 
             $stmt = $pdo->prepare(
                 'UPDATE attendance

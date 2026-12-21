@@ -108,7 +108,7 @@ foreach ($applications as $application) {
     }
 }
 
-$leave_types = ['Sick Leave', 'Casual Leave', 'Annual Leave', 'Other'];
+$leave_types = leave_types();
 $return_qs   = $_SERVER['QUERY_STRING'] ?? '';
 
 $page_title = 'Leave Applications';
