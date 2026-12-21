@@ -1,0 +1,361 @@
+<?php
+/**
+ * HRMS - Global helpers
+ *
+ * Loads the database connection, starts the session and provides the shared
+ * security / authentication / formatting helpers used across the project.
+ */
+
+require_once __DIR__ . '/../config/database.php';
+
+date_default_timezone_set(APP_TIMEZONE);
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+/* =========================================================
+ * URL helpers
+ * ======================================================= */
+
+/**
+ * Returns the application base path (e.g. "" for http://localhost/hrms or "/HRM" for a sub-folder).
+ */
+function app_base(): string
+{
+    $dir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/'));
+
+    foreach (['/auth', '/hr', '/employee'] as $sub) {
+        if ($dir === $sub) {
+            $dir = '';
+            break;
+        }
+        if (str_ends_with($dir, $sub)) {
+            $dir = substr($dir, 0, -strlen($sub));
+            break;
+        }
+    }
+
+    return rtrim($dir, '/');
+}
+
+/** Builds an absolute application URL from a relative path. */
+function url(string $path = ''): string
+{
+    return app_base() . '/' . ltrim($path, '/');
+}
+
+/** Sends a redirect response and stops the script. */
+function redirect(string $path): void
+{
+    header('Location: ' . url($path));
+    exit;
+}
+
+/* =========================================================
+ * Output helpers
+ * ======================================================= */
+
+/** Escapes a value for safe HTML output (XSS protection). */
+function e($value): string
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+}
+
+/** Trims and strips control characters from user input. */
+function clean(?string $value): string
+{
+    return trim(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', (string) $value));
+}
+
+/** Returns a POST value as a clean string. */
+function post(string $key, string $default = ''): string
+{
+    return isset($_POST[$key]) && is_string($_POST[$key]) ? clean($_POST[$key]) : $default;
+}
+
+/** Returns a GET value as a clean string. */
+function get(string $key, string $default = ''): string
+{
+    return isset($_GET[$key]) && is_string($_GET[$key]) ? clean($_GET[$key]) : $default;
+}
+
+/* =========================================================
+ * CSRF protection
+ * ======================================================= */
+
+/** Returns (and lazily creates) the CSRF token for the current session. */
+function csrf_token(): string
+{
+    if (empty($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+
+    return $_SESSION['csrf_token'];
+}
+
+/** Hidden CSRF input for forms. */
+function csrf_field(): string
+{
+    return '<input type="hidden" name="csrf_token" value="' . e(csrf_token()) . '">';
+}
+
+/** Validates the CSRF token of the current POST request. */
+function verify_csrf(): void
+{
+    $token = $_POST['csrf_token'] ?? '';
+
+    if (!is_string($token) || $token === '' || !hash_equals(csrf_token(), $token)) {
+        http_response_code(419);
+        die(
+            '<div style="font-family:system-ui,Segoe UI,Arial;max-width:560px;margin:60px auto;padding:24px;'
+            . 'border:1px solid #fed7aa;background:#fff7ed;color:#7c2d12;border-radius:12px">'
+            . '<h2 style="margin-top:0">Session expired</h2>'
+            . '<p>The security token is invalid or has expired. Please go back and submit the form again.</p>'
+            . '<p><a href="' . e(url('index.php')) . '">Return to home</a></p></div>'
+        );
+    }
+}
+
+/* =========================================================
+ * Flash messages
+ * ======================================================= */
+
+/** Queues a flash message that is displayed on the next page load. */
+function set_flash(string $type, string $message): void
+{
+    $_SESSION['flash'][] = ['type' => $type, 'message' => $message];
+}
+
+/** Returns and clears all queued flash messages. */
+function get_flashes(): array
+{
+    $flashes = $_SESSION['flash'] ?? [];
+    unset($_SESSION['flash']);
+
+    return is_array($flashes) ? $flashes : [];
+}
+
+/** Renders all queued flash messages as Bootstrap alerts. */
+function render_flashes(): string
+{
+    $icons = [
+        'success' => 'check-circle-fill',
+        'danger'  => 'exclamation-octagon-fill',
+        'warning' => 'exclamation-triangle-fill',
+        'info'    => 'info-circle-fill',
+    ];
+
+    $html = '';
+    foreach (get_flashes() as $flash) {
+        $type = array_key_exists($flash['type'], $icons) ? $flash['type'] : 'info';
+        $html .= '<div class="alert alert-' . $type . ' alert-dismissible fade show app-alert" role="alert">'
+            . '<i class="bi bi-' . $icons[$type] . ' me-2"></i>'
+            . '<span>' . e($flash['message']) . '</span>'
+            . '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>'
+            . '</div>';
+    }
+
+    return $html;
+}
+
+/** Renders a list of validation errors as one alert box. */
+function render_errors(array $errors): string
+{
+    if (!$errors) {
+        return '';
+    }
+
+    $html = '<div class="alert alert-danger app-alert" role="alert">'
+        . '<div class="fw-semibold mb-1"><i class="bi bi-exclamation-octagon-fill me-2"></i>Please fix the following:</div><ul class="mb-0 ps-4">';
+    foreach ($errors as $error) {
+        $html .= '<li>' . e($error) . '</li>';
+    }
+
+    return $html . '</ul></div>';
+}
+
+/* =========================================================
+ * Authentication
+ * ======================================================= */
+
+/** Returns the currently logged in user (from session) or null. */
+function current_user(): ?array
+{
+    global $pdo;
+
+    static $cached = false;
+    static $user = null;
+
+    if ($cached) {
+        return $user;
+    }
+    $cached = true;
+
+    if (empty($_SESSION['user_id'])) {
+        return null;
+    }
+
+    $stmt = $pdo->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+    $stmt->execute([(int) $_SESSION['user_id']]);
+    $found = $stmt->fetch();
+
+    if (!$found) {
+        $_SESSION = [];
+        session_destroy();
+        return null;
+    }
+
+    $user = $found;
+
+    return $user;
+}
+
+/** True when a user is signed in. */
+function is_logged_in(): bool
+{
+    return current_user() !== null;
+}
+
+/** Returns the role ("hr" / "employee") of the logged in user, or "" for guests. */
+function user_role(): string
+{
+    $user = current_user();
+
+    return $user['role'] ?? '';
+}
+
+/** Returns the login page of a given role. */
+function login_page(string $role): string
+{
+    return $role === 'hr' ? 'auth/login_hr.php' : 'auth/login_employee.php';
+}
+
+/** Returns the dashboard page of a given role. */
+function dashboard_page(string $role): string
+{
+    return $role === 'hr' ? 'hr/dashboard.php' : 'employee/dashboard.php';
+}
+
+/**
+ * Guards a page so only authenticated users with the given role can open it.
+ * Returns the current user record on success, redirects otherwise.
+ */
+function require_role(string $role): array
+{
+    $user = current_user();
+
+    if (!$user) {
+        set_flash('warning', 'Please log in to continue.');
+        redirect(login_page($role));
+    }
+
+    if ($user['role'] !== $role) {
+        set_flash('danger', 'Access denied. You are not authorised to open that page.');
+        redirect(dashboard_page($user['role']));
+    }
+
+    return $user;
+}
+
+/** Signs a user in: regenerates the session id and stores the user id. */
+function login_user(array $user): void
+{
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = (int) $user['id'];
+    $_SESSION['user_role'] = $user['role'];
+}
+
+/** Generates the next unique user_id (HR-0001 / EMP-0001) for a role. */
+function generate_user_id(string $role): string
+{
+    global $pdo;
+
+    $prefix = $role === 'hr' ? 'HR' : 'EMP';
+
+    $stmt = $pdo->prepare('SELECT user_id FROM users WHERE role = ? ORDER BY id DESC LIMIT 1');
+    $stmt->execute([$role]);
+    $last = $stmt->fetchColumn();
+
+    $next = 1;
+    if ($last && preg_match('/(\d+)$/', (string) $last, $matches)) {
+        $next = (int) $matches[1] + 1;
+    }
+
+    $check = $pdo->prepare('SELECT COUNT(*) FROM users WHERE user_id = ?');
+
+    do {
+        $candidate = $prefix . '-' . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+        $check->execute([$candidate]);
+        $exists = (int) $check->fetchColumn() > 0;
+        $next++;
+    } while ($exists);
+
+    return $candidate;
+}
+
+/* =========================================================
+ * Formatting helpers
+ * ======================================================= */
+
+function format_date(?string $date): string
+{
+    return $date ? date('d M Y', strtotime($date)) : '--';
+}
+
+function format_time(?string $time): string
+{
+    return $time ? date('h:i A', strtotime($time)) : '--';
+}
+
+function format_hours($hours): string
+{
+    return $hours !== null && $hours !== '' ? number_format((float) $hours, 2) . ' hrs' : '--';
+}
+
+/** Badge class for an attendance status. */
+function attendance_badge(?string $status): string
+{
+    $map = [
+        'Present'  => 'success',
+        'Half Day' => 'warning',
+        'Absent'   => 'danger',
+    ];
+
+    return $map[$status] ?? 'secondary';
+}
+
+/** Badge class for a leave application status. */
+function leave_badge(?string $status): string
+{
+    $map = [
+        'Pending'  => 'warning',
+        'Approved' => 'success',
+        'Rejected' => 'danger',
+    ];
+
+    return $map[$status] ?? 'secondary';
+}
+
+/** Calculates worked hours between two times (H:i:s) on the same day. */
+function calculate_hours(string $checkIn, string $checkOut, string $date): float
+{
+    $in  = strtotime($date . ' ' . $checkIn);
+    $out = strtotime($date . ' ' . $checkOut);
+
+    if (!$in || !$out || $out < $in) {
+        return 0.0;
+    }
+
+    return round(($out - $in) / 3600, 2);
+}
+
+/** Human readable size of the worked day, based on the configurable threshold. */
+function hours_label($hours): string
+{
+    if ($hours === null || $hours === '') {
+        return '<span class="text-muted">In progress</span>';
+    }
+
+    return format_hours($hours);
+}

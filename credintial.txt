@@ -1,0 +1,10 @@
+HR / Admin (use HR Login page)
+
+- Email:`hr@hrms.test` — ID:`HR-0001`
+Employees (use Employee Login page) — all`password123`
+
+- `ramesh.thapa@hrms.test` —`EMP-0001`
+- `sunita.gurung@hrms.test` —`EMP-0002`
+- `bikash.shrestha@hrms.test` —`EMP-0003`
+- `priya.maharjan@hrms.test` —`EMP-0004`
+- `dipesh.adhikari@hrms.test` —`EMP-0005`
