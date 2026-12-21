@@ -31,6 +31,14 @@ DROP TABLE IF EXISTS `task_assignments`;
 DROP TABLE IF EXISTS `tasks`;
 DROP TABLE IF EXISTS `leave_applications`;
 DROP TABLE IF EXISTS `attendance`;
+-- HR Settings tables (leave_policies / company_policies reference users).
+DROP TABLE IF EXISTS `company_profile`;
+DROP TABLE IF EXISTS `leave_policies`;
+DROP TABLE IF EXISTS `company_policies`;
+DROP TABLE IF EXISTS `departments`;
+DROP TABLE IF EXISTS `designations`;
+DROP TABLE IF EXISTS `work_schedule`;
+DROP TABLE IF EXISTS `holidays`;
 DROP TABLE IF EXISTS `users`;
 
 -- -----------------------------------------------------------------------------
@@ -139,6 +147,103 @@ CREATE TABLE `task_assignments` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =============================================================================
+--  HR SETTINGS
+--  Standalone, database-driven configuration managed from hr/settings.php.
+--  These tables are self-contained and intended for reuse by other modules.
+-- =============================================================================
+
+-- Single-row company profile (the application always uses id = 1).
+CREATE TABLE `company_profile` (
+    `id`             INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `company_name`   VARCHAR(150) NOT NULL DEFAULT '',
+    `logo_path`      VARCHAR(255) DEFAULT NULL COMMENT 'relative path inside uploads/company',
+    `address`        VARCHAR(255) DEFAULT NULL,
+    `contact_number` VARCHAR(30)  DEFAULT NULL,
+    `email`          VARCHAR(150) DEFAULT NULL,
+    `website`        VARCHAR(150) DEFAULT NULL,
+    `updated_at`     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Leave policies - reference/definition data only (kept active for reuse).
+CREATE TABLE `leave_policies` (
+    `id`            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `policy_name`   VARCHAR(120) NOT NULL,
+    `leave_type`    VARCHAR(50)  NOT NULL,
+    `total_days`    INT          NOT NULL DEFAULT 0,
+    `description`   TEXT         NULL,
+    `is_paid`       TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '1 = paid, 0 = unpaid',
+    `carry_forward` TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '1 = allowed, 0 = not allowed',
+    `is_active`     TINYINT(1)   NOT NULL DEFAULT 1,
+    `created_by`    INT UNSIGNED DEFAULT NULL COMMENT 'references users.id',
+    `created_at`    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at`    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uniq_leave_policy_name` (`policy_name`),
+    KEY `idx_leave_policy_creator` (`created_by`),
+    CONSTRAINT `fk_leave_policy_creator`
+        FOREIGN KEY (`created_by`) REFERENCES `users` (`id`)
+        ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Company policy documents.
+CREATE TABLE `company_policies` (
+    `id`             INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `title`          VARCHAR(150) NOT NULL,
+    `category`       VARCHAR(80)  DEFAULT NULL,
+    `content`        TEXT         NULL,
+    `effective_date` DATE         DEFAULT NULL,
+    `is_active`      TINYINT(1)   NOT NULL DEFAULT 1,
+    `created_by`     INT UNSIGNED DEFAULT NULL COMMENT 'references users.id',
+    `created_at`     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at`     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_company_policy_creator` (`created_by`),
+    CONSTRAINT `fk_company_policy_creator`
+        FOREIGN KEY (`created_by`) REFERENCES `users` (`id`)
+        ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Departments (simple reference list, names must be unique).
+CREATE TABLE `departments` (
+    `id`         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `name`       VARCHAR(100) NOT NULL,
+    `created_at` TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uniq_department_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Job designations (simple reference list, names must be unique).
+CREATE TABLE `designations` (
+    `id`         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `name`       VARCHAR(100) NOT NULL,
+    `created_at` TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uniq_designation_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Single-row working schedule (the application always uses id = 1).
+CREATE TABLE `work_schedule` (
+    `id`                INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `working_days`      VARCHAR(30)  NOT NULL DEFAULT '1,2,3,4,5' COMMENT 'weekday numbers 1=Mon ... 7=Sun',
+    `office_open_time`  TIME         NOT NULL DEFAULT '09:00:00',
+    `office_close_time` TIME         NOT NULL DEFAULT '17:00:00',
+    `updated_at`        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Company holidays.
+CREATE TABLE `holidays` (
+    `id`           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `holiday_date` DATE         NOT NULL,
+    `title`        VARCHAR(150) NOT NULL,
+    `description`  TEXT         NULL,
+    `created_at`   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_holiday_date` (`holiday_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- =============================================================================
 --  DEMO DATA - 1 HR account + 5 employee accounts (for testing only)
 --  Every demo account uses the password: password123
 -- =============================================================================
@@ -179,9 +284,42 @@ INSERT INTO `task_assignments` (`task_id`, `employee_id`, `status`, `feedback`, 
 (2, 5, 'Pending',    NULL, NULL),
 (2, 6, 'Completed',  NULL, NOW());
 
+-- HR Settings demo data
+INSERT INTO `company_profile` (`id`, `company_name`, `address`, `contact_number`, `email`, `website`) VALUES
+(1, 'HRMS Pvt. Ltd.', 'Kathmandu, Nepal', '+977-1-4000000', 'info@hrms.test', 'https://hrms.test');
+
+INSERT INTO `leave_policies` (`policy_name`, `leave_type`, `total_days`, `description`, `is_paid`, `carry_forward`, `is_active`, `created_by`) VALUES
+('Sick Leave Policy',   'Sick Leave',   12, 'Paid sick leave for medical reasons, applied with a doctor note where possible.', 1, 0, 1, 1),
+('Casual Leave Policy', 'Casual Leave', 10, 'Paid casual leave for personal matters.', 1, 0, 1, 1),
+('Annual Leave Policy', 'Annual Leave', 18, 'Paid annual leave that can be carried forward to the next year.', 1, 1, 1, 1);
+
+INSERT INTO `company_policies` (`title`, `category`, `content`, `effective_date`, `is_active`, `created_by`) VALUES
+('Code of Conduct', 'General', 'All employees are expected to behave professionally and treat colleagues with respect.', CURDATE(), 1, 1),
+('Attendance Policy', 'Attendance', 'Employees must check in and check out every working day through the HRMS portal.', CURDATE(), 1, 1);
+
+INSERT INTO `departments` (`name`) VALUES
+('Human Resources'), ('Information Technology'), ('Finance'), ('Marketing'),
+('Sales'), ('Operations'), ('Customer Support'), ('Administration');
+
+INSERT INTO `designations` (`name`) VALUES
+('Manager'), ('Team Lead'), ('Senior Officer'), ('Officer'), ('Intern');
+
+INSERT INTO `work_schedule` (`id`, `working_days`, `office_open_time`, `office_close_time`) VALUES
+(1, '1,2,3,4,5', '09:00:00', '17:00:00');
+
+INSERT INTO `holidays` (`holiday_date`, `title`, `description`) VALUES
+(DATE_ADD(CURDATE(), INTERVAL 15 DAY), 'Company Foundation Day', 'Annual company day - the office stays closed.');
+
 -- Quick verification
 SELECT 'users' AS `table_name`, COUNT(*) AS `rows_loaded` FROM `users`
 UNION ALL SELECT 'attendance', COUNT(*) FROM `attendance`
 UNION ALL SELECT 'leave_applications', COUNT(*) FROM `leave_applications`
 UNION ALL SELECT 'tasks', COUNT(*) FROM `tasks`
-UNION ALL SELECT 'task_assignments', COUNT(*) FROM `task_assignments`;
+UNION ALL SELECT 'task_assignments', COUNT(*) FROM `task_assignments`
+UNION ALL SELECT 'company_profile', COUNT(*) FROM `company_profile`
+UNION ALL SELECT 'leave_policies', COUNT(*) FROM `leave_policies`
+UNION ALL SELECT 'company_policies', COUNT(*) FROM `company_policies`
+UNION ALL SELECT 'departments', COUNT(*) FROM `departments`
+UNION ALL SELECT 'designations', COUNT(*) FROM `designations`
+UNION ALL SELECT 'work_schedule', COUNT(*) FROM `work_schedule`
+UNION ALL SELECT 'holidays', COUNT(*) FROM `holidays`;

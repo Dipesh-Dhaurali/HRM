@@ -42,6 +42,15 @@ define('REVIEW_PERIOD_DAYS', 30);
 define('REVIEW_WORKING_DAYS', 26);
 define('DTR_WEEKLY_WEIGHT', 6);
 
+/**
+ * HR Settings - company logo uploads.
+ * COMPANY_UPLOAD_DIR is relative to the project root and the logo is validated
+ * as a real image (not just by extension). UPLOAD_MAX_LOGO_KB is the maximum
+ * accepted file size in kilobytes.
+ */
+define('COMPANY_UPLOAD_DIR', 'uploads/company');
+define('UPLOAD_MAX_LOGO_KB', 2048);
+
 /* ---------------- PDO connection ---------------- */
 $dsn = 'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=' . DB_CHARSET;
 

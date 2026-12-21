@@ -7,3 +7,5 @@ credintial.txt
 /vendor/
 /node_modules/
 /storage/logs/
+/uploads/company/*
+!/uploads/company/.gitkeep

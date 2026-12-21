@@ -15,6 +15,7 @@ if ($user) {
             ['hr/leaves.php', 'bi-journal-text', 'Leave Applications'],
             ['hr/tasks.php', 'bi-clipboard-check', 'Daily Tasks'],
             ['hr/review.php', 'bi-award', 'Performance Review'],
+            ['hr/settings.php', 'bi-gear', 'HR Settings'],
         ]
         : [
             ['employee/dashboard.php', 'bi-speedometer2', 'Dashboard'],

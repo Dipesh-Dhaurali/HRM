@@ -57,6 +57,22 @@ function asset_url(string $path): string
     return url($path) . '?v=' . $ver;
 }
 
+/**
+ * Resolves a stored upload path (e.g. the company logo) to a public URL.
+ * Returns null when the path is empty or the file no longer exists, so the
+ * view can fall back to a placeholder.
+ */
+function upload_url(?string $path): ?string
+{
+    if ($path === null || $path === '') {
+        return null;
+    }
+
+    $file = dirname(__DIR__) . '/' . ltrim($path, '/');
+
+    return is_file($file) ? asset_url($path) : null;
+}
+
 /** Sends a redirect response and stops the script. */
 function redirect(string $path): void
 {
@@ -588,6 +604,104 @@ function ensure_schema(): void
                     ON DELETE CASCADE ON UPDATE CASCADE,
                 CONSTRAINT `fk_ta_employee` FOREIGN KEY (`employee_id`) REFERENCES `users` (`id`)
                     ON DELETE CASCADE ON UPDATE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+
+        // HR Settings tables. Self-contained, database-driven configuration.
+        // CREATE TABLE IF NOT EXISTS only adds missing tables on upgrade.
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `company_profile` (
+                `id`             INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `company_name`   VARCHAR(150) NOT NULL DEFAULT '',
+                `logo_path`      VARCHAR(255) DEFAULT NULL,
+                `address`        VARCHAR(255) DEFAULT NULL,
+                `contact_number` VARCHAR(30)  DEFAULT NULL,
+                `email`          VARCHAR(150) DEFAULT NULL,
+                `website`        VARCHAR(150) DEFAULT NULL,
+                `updated_at`     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `leave_policies` (
+                `id`            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `policy_name`   VARCHAR(120) NOT NULL,
+                `leave_type`    VARCHAR(50)  NOT NULL,
+                `total_days`    INT          NOT NULL DEFAULT 0,
+                `description`   TEXT         NULL,
+                `is_paid`       TINYINT(1)   NOT NULL DEFAULT 1,
+                `carry_forward` TINYINT(1)   NOT NULL DEFAULT 0,
+                `is_active`     TINYINT(1)   NOT NULL DEFAULT 1,
+                `created_by`    INT UNSIGNED DEFAULT NULL,
+                `created_at`    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `updated_at`    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_leave_policy_name` (`policy_name`),
+                KEY `idx_leave_policy_creator` (`created_by`),
+                CONSTRAINT `fk_leave_policy_creator` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`)
+                    ON DELETE SET NULL ON UPDATE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `company_policies` (
+                `id`             INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `title`          VARCHAR(150) NOT NULL,
+                `category`       VARCHAR(80)  DEFAULT NULL,
+                `content`        TEXT         NULL,
+                `effective_date` DATE         DEFAULT NULL,
+                `is_active`      TINYINT(1)   NOT NULL DEFAULT 1,
+                `created_by`     INT UNSIGNED DEFAULT NULL,
+                `created_at`     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `updated_at`     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                KEY `idx_company_policy_creator` (`created_by`),
+                CONSTRAINT `fk_company_policy_creator` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`)
+                    ON DELETE SET NULL ON UPDATE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `departments` (
+                `id`         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `name`       VARCHAR(100) NOT NULL,
+                `created_at` TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_department_name` (`name`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `designations` (
+                `id`         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `name`       VARCHAR(100) NOT NULL,
+                `created_at` TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_designation_name` (`name`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `work_schedule` (
+                `id`                INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `working_days`      VARCHAR(30) NOT NULL DEFAULT '1,2,3,4,5',
+                `office_open_time`  TIME        NOT NULL DEFAULT '09:00:00',
+                `office_close_time` TIME        NOT NULL DEFAULT '17:00:00',
+                `updated_at`        TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `holidays` (
+                `id`           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `holiday_date` DATE         NOT NULL,
+                `title`        VARCHAR(150) NOT NULL,
+                `description`  TEXT         NULL,
+                `created_at`   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                KEY `idx_holiday_date` (`holiday_date`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
         );
     } catch (PDOException $e) {
