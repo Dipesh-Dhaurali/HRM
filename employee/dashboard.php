@@ -48,6 +48,43 @@ if (!$today_attendance) {
     $today_status = ['label' => 'Day completed', 'class' => attendance_badge($today_attendance['status'])];
 }
 
+/* ---------------------- Attendance performance (this month) ---------------------- */
+$month_start  = date('Y-m-01');
+$month_end    = date('Y-m-t');
+$working_days = working_days($month_start, $month_end);
+
+$stmt = $pdo->prepare(
+    "SELECT SUM(CASE WHEN status = 'Present'  THEN 1 ELSE 0 END) AS present_days,
+            SUM(CASE WHEN status = 'Half Day' THEN 1 ELSE 0 END) AS half_days
+     FROM attendance
+     WHERE employee_id = ? AND attendance_date BETWEEN ? AND ?"
+);
+$stmt->execute([$user['id'], $month_start, $month_end]);
+$month_stats   = $stmt->fetch() ?: [];
+$month_present = (int) ($month_stats['present_days'] ?? 0);
+$month_half    = (int) ($month_stats['half_days'] ?? 0);
+$month_absent  = max(0, $working_days - $month_present - $month_half);
+$month_rate    = attendance_rate($month_present, $month_half, $working_days);
+
+/* Daily working hours for the last 14 days (gaps filled with 0). */
+$line_start = date('Y-m-d', strtotime('-13 days'));
+$stmt = $pdo->prepare(
+    'SELECT attendance_date, total_hours FROM attendance
+     WHERE employee_id = ? AND attendance_date BETWEEN ? AND ?'
+);
+$stmt->execute([$user['id'], $line_start, $today]);
+$hours_map = [];
+foreach ($stmt->fetchAll() as $rec) {
+    $hours_map[$rec['attendance_date']] = $rec['total_hours'] !== null ? (float) $rec['total_hours'] : 0.0;
+}
+$line_labels = [];
+$line_hours  = [];
+for ($i = 13; $i >= 0; $i--) {
+    $day           = date('Y-m-d', strtotime('-' . $i . ' days'));
+    $line_labels[] = date('d M', strtotime($day));
+    $line_hours[]  = $hours_map[$day] ?? 0.0;
+}
+
 $page_title = 'Employee Dashboard';
 $layout     = 'app';
 require_once __DIR__ . '/../includes/header.php';
@@ -202,5 +239,96 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
     </div>
 </div>
+
+<div class="card-soft mt-4">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <span><i class="bi bi-graph-up-arrow me-2 text-primary"></i>My attendance performance</span>
+        <span class="small text-muted"><?= e(date('F Y')) ?> &middot; <?= (int) $working_days ?> working days</span>
+    </div>
+    <div class="card-body">
+        <div class="row g-3 mb-1">
+            <div class="col-6 col-lg-3">
+                <div class="stat-card text-center">
+                    <div class="value fs-3"><?= e(number_format($month_rate, 1)) ?>%</div>
+                    <div class="label">Attendance rate</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="stat-card text-center">
+                    <div class="value fs-3"><?= $month_present ?></div>
+                    <div class="label">Present days</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="stat-card text-center">
+                    <div class="value fs-3"><?= $month_half ?></div>
+                    <div class="label">Half days</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="stat-card text-center">
+                    <div class="value fs-3"><?= $month_absent ?></div>
+                    <div class="label">Absent days</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <h6 class="mb-3">This month at a glance</h6>
+                <div style="position:relative;height:280px"><canvas id="empMonthDoughnut"></canvas></div>
+            </div>
+            <div class="col-lg-7">
+                <h6 class="mb-3">Daily working hours (last 14 days)</h6>
+                <div style="position:relative;height:280px"><canvas id="empHoursLine"></canvas></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+window.HRMS_CHARTS = window.HRMS_CHARTS || [];
+window.HRMS_CHARTS.push({
+    id: 'empMonthDoughnut',
+    config: {
+        type: 'doughnut',
+        data: {
+            labels: ['Present', 'Half Day', 'Absent'],
+            datasets: [{
+                data: [<?= (int) $month_present ?>, <?= (int) $month_half ?>, <?= (int) $month_absent ?>],
+                backgroundColor: ['#22c55e', '#f59e0b', '#ef4444']
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom' } }
+        }
+    }
+});
+window.HRMS_CHARTS.push({
+    id: 'empHoursLine',
+    config: {
+        type: 'line',
+        data: {
+            labels: <?= json_encode($line_labels) ?>,
+            datasets: [{
+                label: 'Working hours',
+                data: <?= json_encode($line_hours) ?>,
+                borderColor: '#6366f1',
+                backgroundColor: 'rgba(99,102,241,0.15)',
+                fill: true,
+                tension: 0.3,
+                pointRadius: 3
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: { y: { beginAtZero: true, title: { display: true, text: 'Hours' } } }
+        }
+    }
+});
+</script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

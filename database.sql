@@ -81,11 +81,15 @@ CREATE TABLE `leave_applications` (
     `end_date`    DATE         NOT NULL,
     `reason`      TEXT         NOT NULL,
     `status`      ENUM('Pending','Approved','Rejected') NOT NULL DEFAULT 'Pending',
+    `reviewed_by` INT UNSIGNED DEFAULT NULL COMMENT 'users.id of the HR reviewer',
+    `reviewed_at` DATETIME     DEFAULT NULL COMMENT 'when HR approved / rejected',
+    `hr_remark`   VARCHAR(255) DEFAULT NULL COMMENT 'optional HR note (e.g. rejection reason)',
     `created_at`  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     KEY `idx_leave_employee` (`employee_id`),
     KEY `idx_leave_status` (`status`),
     KEY `idx_leave_created` (`created_at`),
+    KEY `idx_leave_reviewer` (`reviewed_by`),
     CONSTRAINT `fk_leave_user`
         FOREIGN KEY (`employee_id`) REFERENCES `users` (`id`)
         ON DELETE CASCADE ON UPDATE CASCADE

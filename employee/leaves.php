@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 /* ---------------------- My applications ---------------------- */
 $stmt = $pdo->prepare(
-    'SELECT leave_type, start_date, end_date, reason, status, created_at
+    'SELECT leave_type, start_date, end_date, reason, status, hr_remark, reviewed_at, created_at
      FROM leave_applications WHERE employee_id = ?
      ORDER BY created_at DESC, id DESC'
 );
@@ -197,18 +197,19 @@ require_once __DIR__ . '/../includes/header.php';
                             <th>Reason</th>
                             <th>Applied on</th>
                             <th>Status</th>
+                            <th>HR remark</th>
                         </tr>
                     </thead>
                     <tbody>
                     <?php if (!$applications): ?>
                         <tr>
-                            <td colspan="6" class="table-empty">
+                            <td colspan="7" class="table-empty">
                                 <i class="bi bi-envelope-open d-block fs-4 mb-1"></i>You have not submitted any leave application yet.
                             </td>
                         </tr>
                     <?php else: ?>
                         <?php foreach ($applications as $application): ?>
-                            <tr data-search="<?= e(strtolower($application['leave_type'] . ' ' . $application['status'] . ' ' . $application['reason'])) ?>"
+                            <tr data-search="<?= e(strtolower($application['leave_type'] . ' ' . $application['status'] . ' ' . $application['reason'] . ' ' . (string) $application['hr_remark'])) ?>"
                                 data-status="<?= e($application['status']) ?>">
                                 <td class="fw-semibold"><?= e($application['leave_type']) ?></td>
                                 <td class="text-nowrap"><?= e(format_date($application['start_date'])) ?></td>
@@ -219,7 +220,20 @@ require_once __DIR__ . '/../includes/header.php';
                                     </span>
                                 </td>
                                 <td class="text-nowrap"><?= e(format_date($application['created_at'])) ?></td>
-                                <td><span class="badge badge-soft bg-<?= e(leave_badge($application['status'])) ?>"><?= e($application['status']) ?></span></td>
+                                <td class="text-nowrap">
+                                    <span class="badge badge-soft bg-<?= e(leave_badge($application['status'])) ?>"><?= e($application['status']) ?></span>
+                                    <?php if ($application['status'] !== 'Pending' && $application['reviewed_at']): ?>
+                                        <div class="small text-muted mt-1"><?= e(format_date($application['reviewed_at'])) ?></div>
+                                    <?php endif; ?>
+                                </td>
+                                <td style="min-width:160px;max-width:260px">
+                                    <?php if ($application['hr_remark']): ?>
+                                        <span class="d-inline-block text-truncate" style="max-width:240px"
+                                              title="<?= e($application['hr_remark']) ?>"><?= e($application['hr_remark']) ?></span>
+                                    <?php else: ?>
+                                        <span class="text-muted">--</span>
+                                    <?php endif; ?>
+                                </td>
                             </tr>
                         <?php endforeach; ?>
                     <?php endif; ?>

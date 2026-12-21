@@ -45,6 +45,18 @@ function url(string $path = ''): string
     return app_base() . '/' . ltrim($path, '/');
 }
 
+/**
+ * Builds a URL for a local asset (css/js) with a cache-busting version based
+ * on the file's modified time, so browsers always load the latest copy.
+ */
+function asset_url(string $path): string
+{
+    $file = dirname(__DIR__) . '/' . ltrim($path, '/');
+    $ver  = is_file($file) ? (string) filemtime($file) : '1';
+
+    return url($path) . '?v=' . $ver;
+}
+
 /** Sends a redirect response and stops the script. */
 function redirect(string $path): void
 {
@@ -359,3 +371,96 @@ function hours_label($hours): string
 
     return format_hours($hours);
 }
+
+/* =========================================================
+ * Attendance analytics
+ * ======================================================= */
+
+/**
+ * Counts the working days (Monday - Friday) between two dates, inclusive.
+ * Used as the denominator of the attendance rate so weekends do not unfairly
+ * lower an employee's figure.
+ */
+function working_days(string $start, string $end): int
+{
+    $cursor = strtotime($start);
+    $last   = strtotime($end);
+
+    if ($cursor === false || $last === false || $cursor > $last) {
+        return 0;
+    }
+
+    $days = 0;
+    while ($cursor <= $last) {
+        if ((int) date('N', $cursor) <= 5) { // 1 = Monday ... 7 = Sunday
+            $days++;
+        }
+        $cursor = strtotime('+1 day', $cursor);
+    }
+
+    return $days;
+}
+
+/**
+ * Attendance rate as a percentage (0 - 100).
+ * A full "Present" day counts as 1 and a "Half Day" counts as 0.5.
+ */
+function attendance_rate(float $present_days, float $half_days, int $working_days): float
+{
+    if ($working_days <= 0) {
+        return 0.0;
+    }
+
+    $attended = $present_days + ($half_days * 0.5);
+
+    return min(100.0, round($attended / $working_days * 100, 1));
+}
+
+/* =========================================================
+ * Non-destructive schema upgrade
+ * ======================================================= */
+
+/**
+ * Adds the leave-review columns to an existing installation the first time
+ * they are needed. Only nullable columns are added, so no existing data is
+ * ever modified or deleted. Safe to run repeatedly.
+ */
+function ensure_schema(): void
+{
+    global $pdo;
+
+    static $ran = false;
+    if ($ran) {
+        return;
+    }
+    $ran = true;
+
+    if (!empty($_SESSION['hrms_schema_ready'])) {
+        return;
+    }
+
+    try {
+        $columns = $pdo->query('SHOW COLUMNS FROM leave_applications')->fetchAll(PDO::FETCH_COLUMN);
+
+        $add = [];
+        if (!in_array('reviewed_by', $columns, true)) {
+            $add[] = 'ADD COLUMN reviewed_by INT UNSIGNED DEFAULT NULL';
+        }
+        if (!in_array('reviewed_at', $columns, true)) {
+            $add[] = 'ADD COLUMN reviewed_at DATETIME DEFAULT NULL';
+        }
+        if (!in_array('hr_remark', $columns, true)) {
+            $add[] = 'ADD COLUMN hr_remark VARCHAR(255) DEFAULT NULL';
+        }
+
+        if ($add) {
+            $pdo->exec('ALTER TABLE leave_applications ' . implode(', ', $add));
+        }
+
+        $_SESSION['hrms_schema_ready'] = true;
+    } catch (PDOException $e) {
+        // Keep the application working with the existing schema.
+    }
+}
+
+ensure_schema();

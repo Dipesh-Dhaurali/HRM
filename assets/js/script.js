@@ -10,6 +10,7 @@ document.addEventListener('DOMContentLoaded', function () {
     initTableFilters();
     initConfirmForms();
     initClock();
+    initCharts();
 });
 
 /* ---------------------------------------------------------------- Sidebar */
@@ -182,4 +183,23 @@ function initClock() {
 
     tick();
     setInterval(tick, 1000);
+}
+
+/* --------------------------------------------------------------- Charts */
+/**
+ * Renders every chart declared by the page in window.HRMS_CHARTS.
+ * Each entry: { id: 'canvasId', config: { ...Chart.js config } }
+ */
+function initCharts() {
+    if (!window.Chart || !Array.isArray(window.HRMS_CHARTS)) {
+        return;
+    }
+
+    window.HRMS_CHARTS.forEach(function (chart) {
+        var canvas = document.getElementById(chart.id);
+        if (!canvas) {
+            return;
+        }
+        new Chart(canvas, chart.config);
+    });
 }
