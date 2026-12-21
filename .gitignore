@@ -1,5 +1,6 @@
 .env
 database.sql
+databasebackup.sql
 *.sql
 *.log
 /vendor/
