@@ -125,7 +125,6 @@ require_once __DIR__ . '/../includes/header.php';
                                 <button class="btn btn-outline-secondary pw-toggle" type="button"
                                         data-pw-toggle="#hr_code" aria-label="Show code"><i class="bi bi-eye"></i></button>
                             </div>
-                            <div class="form-text">The registration code is configured in <code>config/database.php</code>.</div>
                         </div>
 
                         <button type="submit" class="btn btn-brand w-100 btn-lg">
