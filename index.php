@@ -223,19 +223,24 @@ $hero_image = asset_url('media/FrontPage.png');
     <div class="container">
         <div class="cta-band">
             <div class="row align-items-center g-4">
-                <div class="col-lg-8">
+                <div class="col-lg-5">
+                    <span class="cta-eyebrow"><i class="bi bi-rocket-takeoff"></i> Get started in seconds</span>
                     <h2 class="mb-2">Ready to organise your workforce?</h2>
-                    <p class="mb-0" style="color:rgba(255,255,255,.85)">
-                        Create your account and start recording attendance and leave requests today.
+                    <p class="cta-lead mb-0">
+                        Create your account and start recording attendance and leave requests today -
+                        no setup, no spreadsheets, no hassle.
                     </p>
                 </div>
-                <div class="col-lg-4 text-lg-end">
-                    <a href="<?= e(url('auth/register_employee.php')) ?>" class="btn btn-light btn-lg me-2 mb-2">
-                        <i class="bi bi-person-plus me-1"></i>Employee sign up
-                    </a>
-                    <a href="<?= e(url('auth/register_hr.php')) ?>" class="btn btn-outline-light btn-lg mb-2">
-                        <i class="bi bi-shield-check me-1"></i>HR sign up
-                    </a>
+                <div class="col-lg-7">
+                    <div class="cta-actions">
+                        <a href="<?= e(url('auth/register_employee.php')) ?>" class="btn btn-light btn-lg">
+                            <i class="bi bi-person-plus me-1"></i>Employee sign up
+                        </a>
+                        <a href="<?= e(url('auth/register_hr.php')) ?>" class="btn btn-outline-light btn-lg">
+                            <i class="bi bi-shield-check me-1"></i>HR sign up
+                        </a>
+                    </div>
+                    <p class="cta-note mb-0">Free to use &middot; Two role based dashboards &middot; Mobile friendly</p>
                 </div>
             </div>
         </div>
