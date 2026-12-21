@@ -13,11 +13,13 @@ if ($user) {
             ['hr/dashboard.php', 'bi-speedometer2', 'Dashboard'],
             ['hr/attendance.php', 'bi-calendar2-check', 'Attendance'],
             ['hr/leaves.php', 'bi-journal-text', 'Leave Applications'],
+            ['hr/tasks.php', 'bi-clipboard-check', 'Daily Tasks'],
         ]
         : [
             ['employee/dashboard.php', 'bi-speedometer2', 'Dashboard'],
             ['employee/attendance.php', 'bi-fingerprint', 'My Attendance'],
             ['employee/leaves.php', 'bi-envelope-paper', 'My Leaves'],
+            ['employee/tasks.php', 'bi-clipboard-check', 'My Tasks'],
         ];
     ?>
     <aside class="app-sidebar" id="appSidebar">

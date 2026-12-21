@@ -349,6 +349,18 @@ function leave_badge(?string $status): string
     return $map[$status] ?? 'secondary';
 }
 
+/** Badge class for a Daily Task Report task status. */
+function task_badge(?string $status): string
+{
+    $map = [
+        'Pending'    => 'warning',
+        'Completed'  => 'success',
+        'Incomplete' => 'danger',
+    ];
+
+    return $map[$status] ?? 'secondary';
+}
+
 /** Calculates worked hours between two times (H:i:s) on the same day. */
 function calculate_hours(string $checkIn, string $checkOut, string $date): float
 {
@@ -434,6 +446,49 @@ function ensure_schema(): void
         return;
     }
     $ran = true;
+
+    try {
+        // Daily Task Report tables. CREATE TABLE IF NOT EXISTS only ever adds
+        // missing tables, so an existing installation is upgraded without
+        // touching any current data.
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `tasks` (
+                `id`          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `title`       VARCHAR(150) NOT NULL,
+                `description` TEXT         NULL,
+                `frequency`   ENUM('Daily','Weekly') NOT NULL DEFAULT 'Daily',
+                `created_by`  INT UNSIGNED DEFAULT NULL,
+                `created_at`  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                KEY `idx_tasks_frequency` (`frequency`),
+                KEY `idx_tasks_creator` (`created_by`),
+                CONSTRAINT `fk_tasks_creator` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`)
+                    ON DELETE SET NULL ON UPDATE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `task_assignments` (
+                `id`           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `task_id`      INT UNSIGNED NOT NULL,
+                `employee_id`  INT UNSIGNED NOT NULL,
+                `status`       ENUM('Pending','Completed','Incomplete') NOT NULL DEFAULT 'Pending',
+                `feedback`     TEXT         NULL,
+                `completed_at` DATETIME     DEFAULT NULL,
+                `updated_at`   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_task_employee` (`task_id`, `employee_id`),
+                KEY `idx_ta_employee` (`employee_id`),
+                KEY `idx_ta_status` (`status`),
+                CONSTRAINT `fk_ta_task` FOREIGN KEY (`task_id`) REFERENCES `tasks` (`id`)
+                    ON DELETE CASCADE ON UPDATE CASCADE,
+                CONSTRAINT `fk_ta_employee` FOREIGN KEY (`employee_id`) REFERENCES `users` (`id`)
+                    ON DELETE CASCADE ON UPDATE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+    } catch (PDOException $e) {
+        // Keep the application working with the existing schema.
+    }
 
     if (!empty($_SESSION['hrms_schema_ready'])) {
         return;

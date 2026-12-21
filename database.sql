@@ -27,6 +27,8 @@ CREATE DATABASE IF NOT EXISTS `hrms_db`
 USE `hrms_db`;
 
 -- Drop in dependency order so the script can be re-run safely.
+DROP TABLE IF EXISTS `task_assignments`;
+DROP TABLE IF EXISTS `tasks`;
 DROP TABLE IF EXISTS `leave_applications`;
 DROP TABLE IF EXISTS `attendance`;
 DROP TABLE IF EXISTS `users`;
@@ -95,6 +97,47 @@ CREATE TABLE `leave_applications` (
         ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- -----------------------------------------------------------------------------
+-- Table: tasks  (Daily Task Report - a task created by HR)
+-- -----------------------------------------------------------------------------
+CREATE TABLE `tasks` (
+    `id`          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `title`       VARCHAR(150) NOT NULL,
+    `description` TEXT         NULL,
+    `frequency`   ENUM('Daily','Weekly') NOT NULL DEFAULT 'Daily',
+    `created_by`  INT UNSIGNED DEFAULT NULL COMMENT 'references users.id (the HR who created it)',
+    `created_at`  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_tasks_frequency` (`frequency`),
+    KEY `idx_tasks_creator` (`created_by`),
+    CONSTRAINT `fk_tasks_creator`
+        FOREIGN KEY (`created_by`) REFERENCES `users` (`id`)
+        ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- Table: task_assignments  (one row per task + employee; holds status + feedback)
+-- -----------------------------------------------------------------------------
+CREATE TABLE `task_assignments` (
+    `id`           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `task_id`      INT UNSIGNED NOT NULL COMMENT 'references tasks.id',
+    `employee_id`  INT UNSIGNED NOT NULL COMMENT 'references users.id',
+    `status`       ENUM('Pending','Completed','Incomplete') NOT NULL DEFAULT 'Pending',
+    `feedback`     TEXT         NULL COMMENT 'reason given by the employee when marked incomplete',
+    `completed_at` DATETIME     DEFAULT NULL,
+    `updated_at`   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uniq_task_employee` (`task_id`, `employee_id`),
+    KEY `idx_ta_employee` (`employee_id`),
+    KEY `idx_ta_status` (`status`),
+    CONSTRAINT `fk_ta_task`
+        FOREIGN KEY (`task_id`) REFERENCES `tasks` (`id`)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_ta_employee`
+        FOREIGN KEY (`employee_id`) REFERENCES `users` (`id`)
+        ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- =============================================================================
 --  DEMO DATA - 1 HR account + 5 employee accounts (for testing only)
 --  Every demo account uses the password: password123
@@ -124,7 +167,21 @@ INSERT INTO `leave_applications` (`employee_id`, `leave_type`, `start_date`, `en
 (5, 'Sick Leave',   DATE_SUB(CURDATE(), INTERVAL 5 DAY), DATE_SUB(CURDATE(), INTERVAL 5 DAY), 'Dental treatment appointment.', 'Rejected'),
 (6, 'Other',        DATE_ADD(CURDATE(), INTERVAL 1 DAY), DATE_ADD(CURDATE(), INTERVAL 2 DAY), 'University examination leave.', 'Pending');
 
+-- 2 tasks + 5 assignments (Daily Task Report demo)
+INSERT INTO `tasks` (`id`, `title`, `description`, `frequency`, `created_by`) VALUES
+(1, 'Submit daily progress report', 'Send an end of day summary of the work completed to the reporting manager.', 'Daily', 1),
+(2, 'Prepare weekly team sync notes', 'Share the agenda and meeting notes for the weekly team sync.', 'Weekly', 1);
+
+INSERT INTO `task_assignments` (`task_id`, `employee_id`, `status`, `feedback`, `completed_at`) VALUES
+(1, 2, 'Completed',  NULL, NOW()),
+(1, 3, 'Incomplete', 'Could not finish - the reporting system was down in the afternoon.', NULL),
+(1, 4, 'Pending',    NULL, NULL),
+(2, 5, 'Pending',    NULL, NULL),
+(2, 6, 'Completed',  NULL, NOW());
+
 -- Quick verification
 SELECT 'users' AS `table_name`, COUNT(*) AS `rows_loaded` FROM `users`
 UNION ALL SELECT 'attendance', COUNT(*) FROM `attendance`
-UNION ALL SELECT 'leave_applications', COUNT(*) FROM `leave_applications`;
+UNION ALL SELECT 'leave_applications', COUNT(*) FROM `leave_applications`
+UNION ALL SELECT 'tasks', COUNT(*) FROM `tasks`
+UNION ALL SELECT 'task_assignments', COUNT(*) FROM `task_assignments`;
