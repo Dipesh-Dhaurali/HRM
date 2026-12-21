@@ -1,0 +1,7 @@
+.env
+database.sql
+*.sql
+*.log
+/vendor/
+/node_modules/
+/storage/logs/
